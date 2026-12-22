@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>사이트 연결 확인</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;margin:0;padding:20px;background:#f4f4f5;color:#18181b}
+h1{font-size:22px;margin:0 0 12px}
+button{width:100%;min-height:48px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#1f3a5f;color:#fff}
+li{background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px;margin:10px 0;list-style:none}
+ul{padding:0}b{display:block}
+</style>
+</head>
+<body>
+<h1>사이트 연결 확인</h1>
+<button id="go">확인 시작</button>
+<ul id="out"></ul>
+<p id="end"></p>
+<script>
+const SITES = [
+  ['엔카 (비교용)', 'https://api.encar.com/search/car/list/general?count=true&q=(And.Hidden.N._.CarType.Y.)&sr=%7CModifiedDate%7C0%7C1'],
+  ['K카', 'https://api.kcar.com/bc/sub-code?sMstCode=CAR_FUEL'],
+  ['KB차차차', 'https://www.kbchachacha.com/public/search/main.kbc'],
+  ['헤이딜러', 'https://www.heydealer.com/market/cars']
+];
+const go = document.getElementById('go'), out = document.getElementById('out'), end = document.getElementById('end');
+async function attempt(url, options) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try { return await fetch(url, { ...options, credentials: 'omit', signal: stop.signal }); } finally { clearTimeout(timer); }
+}
+async function check(url) {
+  try {
+    const res = await attempt(url, {});
+    const text = await res.text();
+    return res.ok ? `읽기 가능 (${res.status}, ${text.length.toLocaleString()}자)` : `응답은 오지만 거절됨 (${res.status})`;
+  } catch (e) {
+    // no-cors 요청이 성공하면 서버에는 닿았고, 다른 페이지가 내용을 읽는 것만 막힌 것이다.
+    try { await attempt(url, { mode: 'no-cors' }); return '접속은 되지만 읽기가 막힘'; } catch (again) { return '접속 안 됨'; }
+  }
+}
+go.onclick = async () => {
+  go.disabled = true; out.replaceChildren(); end.textContent = '확인 중…';
+  for (const [name, url] of SITES) {
+    const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+    b.textContent = name; s.textContent = '확인 중…'; li.append(b, s); out.append(li);
+    s.textContent = await check(url);
+  }
+  end.textContent = '끝났습니다. 이 화면을 캡처해서 보내주세요.'; go.disabled = false;
+};
+</script>
+</body>
+</html>
