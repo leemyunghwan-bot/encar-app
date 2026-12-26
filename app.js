@@ -16,7 +16,7 @@ window.__encarPage = true;
   const DEFAULTS = {
     sonata: true, k5: true, gas: true, hev: true, lpg: false,
     priceMin: 500, priceMax: 2000, kmMax: 80000, yearMin: '', yearMax: '',
-    fCat: true, fSen: true, sort: 'myC:1',
+    fCat: true, fSen: true, lNew: true, lOld: true, sort: 'myC:1',
     d0: true, d1: true, d2: true, dn: true,
     noRent: true, noSimple: false, myMax: '', myCostMax: '', exMax: '', panMax: '',
     ventD: false, ventP: false, ownMax: 3, othMax: 2, gapMax: '', limit: ''
@@ -122,7 +122,8 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   <fieldset><legend>차종</legend>${chk('sonata', '쏘나타 DN8 (디 엣지 제외)')}${chk('k5', 'K5 3세대')}</fieldset>
   <fieldset><legend>연료</legend>${chk('gas', '가솔린')}${chk('hev', '하이브리드')}${chk('lpg', 'LPG')}</fieldset>
   <fieldset><legend>가격·주행·연식</legend>${inp('priceMin', '최소 가격(만원)')}${inp('priceMax', '최대 가격(만원)')}${inp('kmMax', '최대 주행(km)')}${inp('yearMin', '최초등록 연도(부터)')}${inp('yearMax', '최초등록 연도(까지)')}</fieldset>
-  <fieldset><legend>쏘나타 얼굴</legend>${chk('fCat', '메기 (초기형)')}${chk('fSen', '센슈어스')}<div>K5에는 적용 안 됨</div></fieldset>
+  <fieldset><legend>쏘나타 얼굴</legend>${chk('fCat', '메기 (초기형)')}${chk('fSen', '센슈어스')}</fieldset>
+  <fieldset><legend>K5 로고</legend>${chk('lNew', '신형 (2022년형부터)')}${chk('lOld', '구형 동그라미')}</fieldset>
   <fieldset><legend>엔카진단</legend>${chk('d0', '진단')}${chk('d1', '진단+')}${chk('d2', '진단++')}${chk('dn', '진단 없음')}</fieldset>
   <fieldset><legend>통풍시트</legend>${chk('ventD', '운전석 있음')}${chk('ventP', '동승석 있음')}<div>선택 안 하면 상관없음</div></fieldset>
   <fieldset><legend>이력 (골격 무사고는 항상 적용)</legend>${chk('noRent', '렌트·영업·관용 제외')}${chk('noSimple', '단순수리도 제외')}${inp('exMax', '교환 최대(개)')}${inp('panMax', '판금 최대(개)')}${inp('ownMax', '소유주 변경 최대')}${inp('othMax', '타차 가해 최대')}${inp('myMax', '내차 사고 최대')}${inp('myCostMax', '내차 보험금 최대(만원)')}${inp('gapMax', '보험 미가입 최대(개월)')}</fieldset>
@@ -139,7 +140,8 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   <div id="status">빈 칸은 제한 없음입니다.</div>
   <div id="tabs"><button data-t="sonata"></button><button data-t="k5"></button><button data-t="chg"></button><button data-t="star"></button></div>
   <div id="sortbar">정렬 <select id="sort">
-    <option value="ym:-1">연식 최신순</option><option value="ym:1">연식 오래된순</option>
+    <option value="fys:-1">연식 최신순</option><option value="fys:1">연식 오래된순</option>
+    <option value="ym:-1">최초등록 최신순</option><option value="ym:1">최초등록 오래된순</option>
     <option value="price:1">가격 낮은순</option><option value="price:-1">가격 높은순</option>
     <option value="km:1">주행거리 짧은순</option><option value="myC:1">내차 보험금 적은순</option>
   </select></div>
@@ -154,7 +156,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   const read = () => Object.fromEntries(Object.keys(DEFAULTS).map(k => { const el = $('#' + k); return [k, el.type === 'checkbox' ? el.checked : el.value]; }));
   fill({ ...DEFAULTS, ...load(KEY, {}) });
 
-  const COLS = [['star', '관심'], ['photo', '사진'], ['chg', '변동'], ['name', '차종·트림'], ['memo', '메모'], ['price', '가격(만원)'], ['days', '판매(일)'], ['ym', '최초등록'], ['face', '얼굴'], ['km', '주행(km)'], ['diag', '진단'], ['vent', '통풍시트'], ['myC', '내차 보험금(만원)'], ['my', '내차 사고'], ['oth', '타차 가해'], ['own', '소유주'], ['simple', '단순수리'], ['ex', '교환(개)'], ['pan', '판금(개)'], ['parts', '수리 부위'], ['gap', '미가입(월)']];
+  const COLS = [['star', '관심'], ['photo', '사진'], ['chg', '변동'], ['name', '차종·트림'], ['memo', '메모'], ['price', '가격(만원)'], ['days', '판매(일)'], ['fys', '연식'], ['ym', '최초등록'], ['face', '얼굴·로고'], ['km', '주행(km)'], ['diag', '진단'], ['vent', '통풍시트'], ['myC', '내차 보험금(만원)'], ['my', '내차 사고'], ['oth', '타차 가해'], ['own', '소유주'], ['simple', '단순수리'], ['ex', '교환(개)'], ['pan', '판금(개)'], ['parts', '수리 부위'], ['gap', '미가입(월)']];
   const VENT = ['없음', '동승석', '운전석', '운전석+동승석'];
   const DIAG = ['진단', '진단+', '진단++'];
 
@@ -168,7 +170,8 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   // 표 한 줄에 필요한 값. 기록(rec)의 최신 상태를 덧붙인다.
   function view(rec) {
     const from = rec.row.reg || rec.first;
-    return { ...rec.row, key: rec.key, starred: rec.star, memo: rec.memo || '', gone: rec.gone, rec,
+    const fy = rec.row.fy || '';
+    return { ...rec.row, fys: `${fy} ${rec.row.ym}`, model: fy ? `${fy}년형` : '-', key: rec.key, starred: rec.star, memo: rec.memo || '', gone: rec.gone, rec,
       star: rec.star ? 1 : 0, chg: recent(rec) ? lastEv(rec).at : 0, days: Math.max(0, Math.floor(((rec.gone || Date.now()) - from) / DAY)) };
   }
   const all = () => Object.values(watch.cars);
@@ -194,9 +197,9 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     return `<div class="card ${r.gone ? 'gone' : ''}" data-key="${esc(r.key)}"><button class="star ${r.starred ? 'on' : ''}" aria-label="관심 차량">${r.starred ? '★' : '☆'}</button>
 <div class="top">${r.photo ? `<a href="${openUrl(r.id)}"><img loading="lazy" referrerpolicy="no-referrer" src="https://ci.encar.com${esc(r.photo)}" alt=""></a>` : ''}<div>
 <a class="nm" href="${openUrl(r.id)}">${esc(r.name)}</a><div class="pr">${r.price.toLocaleString()}만원</div>
-<div class="mt">${r.ym} · ${r.km.toLocaleString()}km<br>올린 지 ${r.days}일${r.reReg ? ' (재등록)' : ''}</div></div></div>
+<div class="mt">${r.fy ? `<b>${esc(r.model)}</b> · ` : ''}${r.km.toLocaleString()}km<br>등록 ${r.ym}<br>올린 지 ${r.days}일${r.reReg ? ' (재등록)' : ''}</div></div></div>
 <div>${events.map(e => `<span class="ev ${e.t}">${evText(e)}</span>`).join(' ')}</div>
-<div class="mt">내차 보험금 ${r.myC.toLocaleString()}만원 (${r.my}건) · 타차 가해 ${r.oth}건 · 소유주 변경 ${r.own}회<br>${esc(repair)}<br>${r.face === '-' ? '' : `${r.face} · `}${r.diag < 0 ? '진단 없음' : DIAG[r.diag]} · 통풍시트 ${VENT[r.vent]}${r.gap ? ` · 보험 공백 ${r.gap}개월` : ''}</div>
+<div class="mt">내차 보험금 ${r.myC.toLocaleString()}만원 (${r.my}건) · 타차 가해 ${r.oth}건 · 소유주 변경 ${r.own}회<br>${esc(repair)}<br>${r.face === '-' ? '' : `<b>${r.face}</b> · `}${r.diag < 0 ? '진단 없음' : DIAG[r.diag]} · 통풍시트 ${VENT[r.vent]}${r.gap ? ` · 보험 공백 ${r.gap}개월` : ''}</div>
 <input class="memo" maxlength="200" placeholder="메모" value="${esc(r.memo)}">${PAGE && MOBILE ? `<a class="web" href="${webUrl(r.id)}" target="_blank" rel="noreferrer">웹으로 보기</a>` : ''}</div>`;
   }
 
@@ -220,7 +223,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
       return `<tr data-key="${esc(r.key)}" class="${r.gone ? 'gone' : ''}"><td><button class="star ${r.starred ? 'on' : ''}" title="관심 차량">${r.starred ? '★' : '☆'}</button></td>
 <td><a href="${url}" target="_blank">${r.photo ? `<img loading="lazy" referrerpolicy="no-referrer" src="https://ci.encar.com${esc(r.photo)}">` : '보기'}</a></td>
 <td class="l">${events.map(e => `<span class="ev ${e.t}">${evText(e)}</span>`).join('<br>')}</td>
-<td class="l"><a href="${url}" target="_blank">${esc(r.name)}</a></td><td><input class="memo" maxlength="200" value="${esc(r.memo)}"></td><td title="${esc(prices)}">${r.price.toLocaleString()}</td><td title="${r.reReg ? '엔카에 다시 올린 매물' : ''}">${r.days}${r.reReg ? '*' : ''}</td><td>${r.ym}</td><td>${r.face}</td><td>${r.km.toLocaleString()}</td>
+<td class="l"><a href="${url}" target="_blank">${esc(r.name)}</a></td><td><input class="memo" maxlength="200" value="${esc(r.memo)}"></td><td title="${esc(prices)}">${r.price.toLocaleString()}</td><td title="${r.reReg ? '엔카에 다시 올린 매물' : ''}">${r.days}${r.reReg ? '*' : ''}</td><td>${esc(r.model)}</td><td>${r.ym}</td><td>${r.face}</td><td>${r.km.toLocaleString()}</td>
 <td>${r.diag < 0 ? '-' : DIAG[r.diag]}</td><td>${VENT[r.vent]}</td><td>${r.myC.toLocaleString()}</td><td>${r.my}</td><td>${r.oth}</td><td>${r.own}</td><td>${r.simple ? '있음' : '없음'}</td><td>${r.ex}</td><td>${r.pan}</td><td class="l parts">${esc(r.parts)}</td><td>${r.gap}</td></tr>`;
     }).join('');
   }
@@ -355,6 +358,8 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   // 하이브리드·LPG는 디 엣지 전까지 메기 얼굴을 유지했다.
   function faceOf(x) {
     const model = x.Model || '', fuel = x.FuelType || '', trim = x.BadgeDetail || '';
+    // K5는 2022년형(2021-06-24 출시)부터 새 로고다. 2021년 7~9월에는 두 연식이 섞여 등록돼 등록월로는 나눌 수 없다.
+    if (/K5/.test(model)) return /더 뉴/.test(model) || Number(x.FormYear) >= 2022 ? '신형 로고' : '구형 로고';
     if (!/DN8/.test(model)) return '-';
     if (/전기|LPG/.test(fuel)) return '메기';
     if (!/^2\.0/.test(x.Badge || '')) return '센슈어스';
@@ -375,6 +380,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     if (num(c.yearMax) != null && Math.floor(x.Year / 100) > num(c.yearMax)) return false;
     const face = faceOf(x);
     if (face === '메기' && !c.fCat || face === '센슈어스' && !c.fSen) return false;
+    if (face === '신형 로고' && !c.lNew || face === '구형 로고' && !c.lOld) return false;
     if (face === '사진 확인' && !c.fCat && !c.fSen) return false;
     const d = diagOf(x);
     return d < 0 ? c.dn : c['d' + d];
@@ -573,7 +579,8 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     await sync(true);
     results = [];
     if (!c[tab]) tab = c.sonata ? 'sonata' : 'k5';
-    const sigOf = group => JSON.stringify([group, ...Object.keys(DEFAULTS).filter(k => !['sonata', 'k5', 'sort', 'limit', ...(group === 'k5' ? ['fCat', 'fSen'] : [])].includes(k)).map(k => String(c[k]))]);
+    const sigOf = group => JSON.stringify([group, ...Object.keys(DEFAULTS).filter(k => !['sonata', 'k5', 'sort', 'limit', 'lNew', 'lOld', ...(group === 'k5' ? ['fCat', 'fSen'] : [])].includes(k)).map(k => String(c[k])),
+      ...(group === 'k5' ? ['lNew', 'lOld'].filter(k => !c[k]) : [])]); // 로고를 거르지 않으면 이전 버전의 기록과 같은 조건으로 본다.
     const at = Date.now(), raw = new Map();
     render();
     let checked = 0, unknown = 0;
@@ -608,7 +615,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
         else if (h) {
           const { my, myC, oth, own, gap, vent, ex, pan, parts, simple, reg, reReg } = h;
           const row = { my, myC, oth, own, gap, vent, ex, pan, parts, simple, reg, reReg, group, id: x.Id, name: `${x.Model} ${x.Badge || ''} ${x.BadgeDetail || ''}`, price: x.Price, km: x.Mileage,
-            ym: `${String(x.Year).slice(0, 4)}-${String(x.Year).slice(4, 6)}`, diag: diagOf(x), face: faceOf(x), photo: x.Photos?.[0]?.location };
+            ym: `${String(x.Year).slice(0, 4)}-${String(x.Year).slice(4, 6)}`, fy: String(x.FormYear || ''), diag: diagOf(x), face: faceOf(x), photo: x.Photos?.[0]?.location };
           // 같은 조건으로 끝까지 검색한 적이 있으면 처음 보는 차는 신규다. 조건이 바뀌었으면 지난 검색 뒤에 등록된 차만 신규로 본다.
           ctx.isNew = v => known[group].sig || (!!known[group].full && v.reg > known[group].full);
           const key = record(row, h, sigOf(group), ctx);
@@ -644,7 +651,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     const cell = v => `"${String(v ?? '').replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
     const cols = COLS.filter(([k]) => k !== 'photo');
     const lines = [[...cols.map(x => x[1]), '링크'].map(cell).join(',')];
-    for (const r of shown()) lines.push([...cols.map(([k]) => k === 'diag' ? (r.diag < 0 ? '없음' : DIAG[r.diag]) : k === 'vent' ? VENT[r.vent] : k === 'simple' ? (r.simple ? '있음' : '없음') : k === 'star' ? (r.starred ? '★' : '') : k === 'chg' ? (recent(r.rec) ? evText(lastEv(r.rec)) : '') : r[k]), `https://fem.encar.com/cars/detail/${r.id}`].map(cell).join(','));
+    for (const r of shown()) lines.push([...cols.map(([k]) => k === 'diag' ? (r.diag < 0 ? '없음' : DIAG[r.diag]) : k === 'fys' ? r.model : k === 'vent' ? VENT[r.vent] : k === 'simple' ? (r.simple ? '있음' : '없음') : k === 'star' ? (r.starred ? '★' : '') : k === 'chg' ? (recent(r.rec) ? evText(lastEv(r.rec)) : '') : r[k]), `https://fem.encar.com/cars/detail/${r.id}`].map(cell).join(','));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv' }));
     a.download = `encar-${tab}.csv`;
