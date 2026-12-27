@@ -78,7 +78,7 @@ img{width:120px;height:90px;object-fit:cover;display:block}
 .star{background:none;border:0;font-size:22px;padding:0 4px;margin:0;color:#a1a1aa}
 .star.on{color:#d97706}
 .ev{display:inline-block;border-radius:6px;padding:2px 6px;font-weight:700;margin:1px 0}
-.ev.new{background:#dbeafe}.ev.down{background:#dcfce7}.ev.up{background:#fee2e2}.ev.gone{background:#d4d4d8}.ev.re{background:#fef3c7}
+.ev.new{background:#dbeafe}.ev.in{background:#ede9fe}.ev.down{background:#dcfce7}.ev.up{background:#fee2e2}.ev.gone{background:#d4d4d8}.ev.re{background:#fef3c7}
 tr.gone td{background:#f4f4f5;opacity:.65}
 .memo{width:150px;padding:4px}
 #last{color:#52525b;margin-bottom:4px}
@@ -142,7 +142,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   <div id="sortbar">정렬 <select id="sort">
     <option value="fys:-1">연식 최신순</option><option value="fys:1">연식 오래된순</option>
     <option value="ym:-1">최초등록 최신순</option><option value="ym:1">최초등록 오래된순</option>
-    <option value="price:1">가격 낮은순</option><option value="price:-1">가격 높은순</option>
+    <option value="price:1">가격 낮은순</option><option value="price:-1">가격 높은순</option><option value="pct:1">출고가 대비 낮은순</option>
     <option value="km:1">주행거리 짧은순</option><option value="myC:1">내차 보험금 적은순</option>
   </select></div>
   <div id="list"><table><thead><tr></tr></thead><tbody></tbody></table><div id="cards"></div></div>
@@ -156,23 +156,33 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   const read = () => Object.fromEntries(Object.keys(DEFAULTS).map(k => { const el = $('#' + k); return [k, el.type === 'checkbox' ? el.checked : el.value]; }));
   fill({ ...DEFAULTS, ...load(KEY, {}) });
 
-  const COLS = [['star', '관심'], ['photo', '사진'], ['chg', '변동'], ['name', '차종·트림'], ['memo', '메모'], ['price', '가격(만원)'], ['days', '판매(일)'], ['fys', '연식'], ['ym', '최초등록'], ['face', '얼굴·로고'], ['km', '주행(km)'], ['diag', '진단'], ['vent', '통풍시트'], ['myC', '내차 보험금(만원)'], ['my', '내차 사고'], ['oth', '타차 가해'], ['own', '소유주'], ['simple', '단순수리'], ['ex', '교환(개)'], ['pan', '판금(개)'], ['parts', '수리 부위'], ['gap', '미가입(월)']];
+  const COLS = [['star', '관심'], ['photo', '사진'], ['chg', '변동'], ['name', '차종·트림'], ['memo', '메모'], ['price', '가격(만원)'], ['np', '출고가(만원)'], ['pct', '출고가 대비'], ['days', '판매(일)'], ['fys', '연식'], ['ym', '최초등록'], ['face', '얼굴·로고'], ['km', '주행(km)'], ['diag', '진단'], ['vent', '통풍시트'], ['myC', '내차 보험금(만원)'], ['my', '내차 사고'], ['oth', '타차 가해'], ['own', '소유주'], ['simple', '단순수리'], ['ex', '교환(개)'], ['pan', '판금(개)'], ['parts', '수리 부위'], ['gap', '미가입(월)']];
   const VENT = ['없음', '동승석', '운전석', '운전석+동승석'];
   const DIAG = ['진단', '진단+', '진단++'];
 
   const GROUPS = ['sonata', 'edge', 'k5'];
   const TABS = { sonata: '쏘나타 DN8', edge: '디 엣지', k5: 'K5 3세대', chg: '변동 (최근 7일)', star: '관심 차량' };
-  const EV = { new: '신규', down: '인하', up: '인상', gone: '사라짐', re: '재등록' };
+  const EV = { new: '신규', in: '새로 통과', down: '인하', up: '인상', gone: '사라짐', re: '재등록' };
   const lastEv = rec => rec.ev[rec.ev.length - 1];
   const recent = rec => rec.ev.length > 0 && Date.now() - lastEv(rec).at < RECENT;
   const day = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const evText = e => `${EV[e.t]}${e.from != null && e.from !== e.to ? ` ${e.from.toLocaleString()}→${e.to.toLocaleString()}` : ''} (${day(e.at)})`;
 
+  // 2.2.0까지는 처음 통과한 차를 모두 '신규'로 적었다. 예전부터 올라와 있던 차는 '새로 통과'로 고쳐 보여 준다.
+  const fixEv = (e, row) => (e.t === 'new' && !e.v && (row.reReg || (row.reg && e.at - row.reg > 7 * DAY)) ? { ...e, t: 'in' } : e);
+
+  // 출고가 = 트림 기본 가격 + 이 차에 들어간 선택 옵션 가격. 가격을 모르면 Infinity로 두어 정렬에서 맨 뒤로 보낸다.
+  const priceNew = row => (row.op ? row.op + (row.opt || 0) : Infinity);
+  const pctText = r => (r.np === Infinity ? '-' : `${r.pct}%${r.opt == null ? '*' : ''}`);
+  const npNote = r => (r.np === Infinity ? '출고가 정보 없음' : `기본 ${r.op.toLocaleString()}만원${r.opt == null ? ' (옵션 가격 확인 못 함)' : r.opt ? ` + 옵션 ${r.opt.toLocaleString()}만원` : ' (등록된 선택 옵션 없음)'}`);
+
   // 표 한 줄에 필요한 값. 기록(rec)의 최신 상태를 덧붙인다.
-  function view(rec) {
+  function view(raw) {
+    const rec = { ...raw, ev: raw.ev.map(e => fixEv(e, raw.row)) };
+    const np = priceNew(rec.row);
     const from = rec.row.reg || rec.first;
     const fy = rec.row.fy || '';
-    return { ...rec.row, fys: `${fy} ${rec.row.ym}`, model: fy ? `${fy}년형` : '-', key: rec.key, starred: rec.star, memo: rec.memo || '', gone: rec.gone, rec,
+    return { ...rec.row, np, pct: np === Infinity ? Infinity : Math.round(rec.row.price / np * 100), fys: `${fy} ${rec.row.ym}`, model: fy ? `${fy}년형` : '-', key: rec.key, starred: rec.star, memo: rec.memo || '', gone: rec.gone, rec,
       star: rec.star ? 1 : 0, chg: recent(rec) ? lastEv(rec).at : 0, days: Math.max(0, Math.floor(((rec.gone || Date.now()) - from) / DAY)) };
   }
   const all = () => Object.values(watch.cars);
@@ -198,7 +208,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     return `<div class="card ${r.gone ? 'gone' : ''}" data-key="${esc(r.key)}"><button class="star ${r.starred ? 'on' : ''}" aria-label="관심 차량">${r.starred ? '★' : '☆'}</button>
 <div class="top">${r.photo ? `<a href="${openUrl(r.id)}"><img loading="lazy" referrerpolicy="no-referrer" src="https://ci.encar.com${esc(r.photo)}" alt=""></a>` : ''}<div>
 <a class="nm" href="${openUrl(r.id)}">${esc(r.name)}</a><div class="pr">${r.price.toLocaleString()}만원</div>
-<div class="mt">${r.fy ? `<b>${esc(r.model)}</b> · ` : ''}${r.km.toLocaleString()}km<br>등록 ${r.ym}<br>올린 지 ${r.days}일${r.reReg ? ' (재등록)' : ''}</div></div></div>
+<div class="mt">${r.np === Infinity ? '' : `출고가 ${r.np.toLocaleString()}만원의 <b>${pctText(r)}</b><br>`}${r.fy ? `<b>${esc(r.model)}</b> · ` : ''}${r.km.toLocaleString()}km<br>등록 ${r.ym}<br>올린 지 ${r.days}일${r.reReg ? ' (재등록)' : ''}</div></div></div>
 <div>${events.map(e => `<span class="ev ${e.t}">${evText(e)}</span>`).join(' ')}</div>
 <div class="mt">내차 보험금 ${r.myC.toLocaleString()}만원 (${r.my}건) · 타차 가해 ${r.oth}건 · 소유주 변경 ${r.own}회<br>${esc(repair)}<br>${r.face === '-' ? '' : `<b>${r.face}</b> · `}${r.diag < 0 ? '진단 없음' : DIAG[r.diag]} · 통풍시트 ${VENT[r.vent]}${r.gap ? ` · 보험 공백 ${r.gap}개월` : ''}</div>
 <input class="memo" maxlength="200" placeholder="메모" value="${esc(r.memo)}">${PAGE && MOBILE ? `<a class="web" href="${webUrl(r.id)}" target="_blank" rel="noreferrer">웹으로 보기</a>` : ''}</div>`;
@@ -213,7 +223,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     $('thead tr').innerHTML = COLS.map(([k, t]) => `<th data-k="${k}">${t}${tab !== 'chg' && k === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
     const rows = shown();
     $('#empty').style.display = rows.length ? 'none' : '';
-    $('#empty').textContent = tab === 'chg' ? '최근 7일 동안 변동이 없습니다. 두 번째 검색부터 신규·가격 변동·사라진 차가 여기에 나옵니다.'
+    $('#empty').textContent = tab === 'chg' ? '최근 7일 동안 변동이 없습니다. 두 번째 검색부터 신규·새로 통과·가격 변동·사라진 차가 여기에 나옵니다.'
       : tab === 'star' ? '별(☆)을 누른 차가 여기에 모입니다.' : '검색 결과가 없습니다.';
     $('#cards').innerHTML = narrow.matches ? rows.map(card).join('') : '';
     $('table').style.display = narrow.matches ? 'none' : '';
@@ -224,7 +234,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
       return `<tr data-key="${esc(r.key)}" class="${r.gone ? 'gone' : ''}"><td><button class="star ${r.starred ? 'on' : ''}" title="관심 차량">${r.starred ? '★' : '☆'}</button></td>
 <td><a href="${url}" target="_blank">${r.photo ? `<img loading="lazy" referrerpolicy="no-referrer" src="https://ci.encar.com${esc(r.photo)}">` : '보기'}</a></td>
 <td class="l">${events.map(e => `<span class="ev ${e.t}">${evText(e)}</span>`).join('<br>')}</td>
-<td class="l"><a href="${url}" target="_blank">${esc(r.name)}</a></td><td><input class="memo" maxlength="200" value="${esc(r.memo)}"></td><td title="${esc(prices)}">${r.price.toLocaleString()}</td><td title="${r.reReg ? '엔카에 다시 올린 매물' : ''}">${r.days}${r.reReg ? '*' : ''}</td><td>${esc(r.model)}</td><td>${r.ym}</td><td>${r.face}</td><td>${r.km.toLocaleString()}</td>
+<td class="l"><a href="${url}" target="_blank">${esc(r.name)}</a></td><td><input class="memo" maxlength="200" value="${esc(r.memo)}"></td><td title="${esc(prices)}">${r.price.toLocaleString()}</td><td title="${esc(npNote(r))}">${r.np === Infinity ? '-' : r.np.toLocaleString()}</td><td title="${esc(npNote(r))}">${pctText(r)}</td><td title="${r.reReg ? '엔카에 다시 올린 매물' : ''}">${r.days}${r.reReg ? '*' : ''}</td><td>${esc(r.model)}</td><td>${r.ym}</td><td>${r.face}</td><td>${r.km.toLocaleString()}</td>
 <td>${r.diag < 0 ? '-' : DIAG[r.diag]}</td><td>${VENT[r.vent]}</td><td>${r.myC.toLocaleString()}</td><td>${r.my}</td><td>${r.oth}</td><td>${r.own}</td><td>${r.simple ? '있음' : '없음'}</td><td>${r.ex}</td><td>${r.pan}</td><td class="l parts">${esc(r.parts)}</td><td>${r.gap}</td></tr>`;
     }).join('');
   }
@@ -240,13 +250,14 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   }
 
   // 통과한 차를 기록한다. 같은 차가 광고 여러 개로 올라오므로 차량번호와 차량 ID로 같은 차를 찾는다.
-  // ctx: { at, ids(이번 후보 광고), touched(이번에 이미 본 차), isNew(이력) }
+  // ctx: { at, ids(이번 후보 광고), touched(이번에 이미 본 차), kind(이력) → 'new' | 'in' | '' }
   function record(row, h, sig, ctx) {
     let rec = all().find(x => x.vid === h.vid || (h.no && x.no === h.no));
     if (!rec) {
       rec = { key: String(h.vid), vid: h.vid, no: h.no, first: ctx.at, seen: ctx.at, gone: null, star: false, memo: '', sigs: [], ev: [], prices: [[ctx.at, row.price]], row };
       watch.cars[rec.key] = rec;
-      if (ctx.isNew(h)) addEv(rec, 'new', ctx.at);
+      const kind = ctx.kind(h);
+      if (kind) { addEv(rec, kind, ctx.at); if (kind === 'new') rec.ev[0].v = 2; }
     } else {
       if (ctx.touched.has(rec.key)) return null;
       // 지난번에 본 광고가 아직 있으면 그 광고를 기준으로 삼아 가격이 오락가락하지 않게 한다.
@@ -399,23 +410,33 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   const inspectOk = (h, c) => !h.frame && !h.insBad && !(c.noRent && h.insRent) && !(c.noSimple && h.simple) &&
     !over(h.ex, c.exMax) && !over(h.pan, c.panMax);
 
-  const adInfo = v => ({ no: v.vehicleNo, reg: Date.parse(`${v.manage?.registDateTime}+09:00`) || null, reReg: !!v.manage?.reRegistered });
+  const adInfo = v => ({ no: v.vehicleNo, reg: Date.parse(`${v.manage?.registDateTime}+09:00`) || null, reReg: !!v.manage?.reRegistered,
+    adAt: Date.parse(`${v.manage?.firstAdvertisedDateTime}+09:00`) || null });
+  const newInfo = v => ({ op: v.category?.originPrice || null, choice: v.options?.choice || [] });
 
   async function readRecord(id) {
-    const v = await getJson(`/v1/readside/vehicle/${encodeURIComponent(id)}?include=ADVERTISEMENT,MANAGE,OPTIONS`);
+    const v = await getJson(`/v1/readside/vehicle/${encodeURIComponent(id)}?include=ADVERTISEMENT,MANAGE,OPTIONS,CATEGORY`);
     if (!v) return null;
     const rec = await getJson(`/v1/readside/record/vehicle/${v.vehicleId}/open?vehicleNo=${encodeURIComponent(v.vehicleNo)}`);
     if (!rec || !rec.openData) return null;
     const gap = [1, 2, 3, 4, 5].map(n => rec['notJoinDate' + n]).filter(Boolean)
       .reduce((sum, s) => { const [a, b] = s.split('~'); return sum + months(b) - months(a) + 1; }, 0);
     return {
-      at: Date.now(), vid: v.vehicleId, ...adInfo(v), sale: v.advertisement?.status === 'ADVERTISE',
+      at: Date.now(), vid: v.vehicleId, ...adInfo(v), ...newInfo(v), sale: v.advertisement?.status === 'ADVERTISE',
       recRent: /[하허호]/.test(v.vehicleNo) || rec.loan > 0 || rec.business > 0 || rec.government > 0,
       recBad: rec.totalLossCnt > 0 || rec.floodTotalLossCnt > 0 || rec.floodPartLossCnt > 0 || rec.robberCnt > 0,
       my: rec.myAccidentCnt, myC: Math.round((rec.myAccidentCost || 0) / 10000), oth: rec.otherAccidentCnt,
       own: rec.ownerChangeCnt, gap,
       vent: (v.options?.standard?.includes('034') ? 2 : 0) + (v.options?.standard?.includes('077') ? 1 : 0)
     };
+  }
+
+  // 선택 옵션 가격의 합(만원). 하나라도 가격을 알 수 없으면 null
+  async function optionPrice(h) {
+    const t = await getJson(`/v1/readside/vehicles/car/${h.vid}/options/choice`);
+    if (!Array.isArray(t)) return null;
+    const prices = h.choice.map(code => t.find(o => o.optionCd === code)?.price);
+    return prices.every(p => p >= 0) ? prices.reduce((a, b) => a + b, 0) : null;
   }
 
   // 통과하면 이력, 탈락하면 false, 확인할 수 없으면 null
@@ -440,11 +461,12 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
       });
     }
     if (!inspectOk(h, c)) return false;
-    if (h.reg === undefined) { // 이전 버전에서 저장한 이력에는 등록일이 없다.
-      const v = await getJson(`/v1/readside/vehicle/${encodeURIComponent(id)}?include=ADVERTISEMENT,MANAGE`);
+    if (h.reg === undefined || h.op === undefined) { // 이전 버전에서 저장한 이력에는 등록일이나 출고가가 없다.
+      const v = await getJson(`/v1/readside/vehicle/${encodeURIComponent(id)}?include=ADVERTISEMENT,MANAGE,OPTIONS,CATEGORY`);
       if (!v) return null;
-      Object.assign(h, adInfo(v));
+      Object.assign(h, adInfo(v), newInfo(v));
     }
+    if (h.opt === undefined) h.opt = h.op && h.choice?.length ? await optionPrice(h) : 0;
     return h;
   }
 
@@ -490,7 +512,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   }
 
   function mergeCache(a, b) {
-    const out = {}, score = h => (h.ex != null && h.reg !== undefined ? 2 : h.inspected ? 1 : 0);
+    const out = {}, score = h => (h.ex != null && h.opt !== undefined ? 3 : h.ex != null && h.reg !== undefined ? 2 : h.inspected ? 1 : 0);
     for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
       const p = a[id], q = b[id];
       const h = !p ? q : !q ? p : score(p) !== score(q) ? (score(p) > score(q) ? p : q) : q.at > p.at ? q : p;
@@ -628,11 +650,11 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
         const h = hasDocs ? await check(x.Id, c) : null;
         if (h === null) unknown++;
         else if (h) {
-          const { my, myC, oth, own, gap, vent, ex, pan, parts, simple, reg, reReg } = h;
-          const row = { my, myC, oth, own, gap, vent, ex, pan, parts, simple, reg, reReg, group, id: x.Id, name: `${x.Model} ${x.Badge || ''} ${x.BadgeDetail || ''}`, price: x.Price, km: x.Mileage,
+          const { my, myC, oth, own, gap, vent, ex, pan, parts, simple, reg, reReg, op, opt } = h;
+          const row = { my, myC, oth, own, gap, vent, ex, pan, parts, simple, reg, reReg, op, opt, group, id: x.Id, name: `${x.Model} ${x.Badge || ''} ${x.BadgeDetail || ''}`, price: x.Price, km: x.Mileage,
             ym: `${String(x.Year).slice(0, 4)}-${String(x.Year).slice(4, 6)}`, fy: String(x.FormYear || ''), diag: diagOf(x), face: faceOf(x), photo: x.Photos?.[0]?.location };
-          // 같은 조건으로 끝까지 검색한 적이 있으면 처음 보는 차는 신규다. 조건이 바뀌었으면 지난 검색 뒤에 등록된 차만 신규로 본다.
-          ctx.isNew = v => known[group].sig || (!!known[group].full && v.reg > known[group].full);
+          // 지난 검색 뒤에 엔카에 올라온 차는 신규다. 전부터 있던 차가 같은 조건에 처음 들어왔으면(가격 인하, 재등록 등) '새로 통과'다.
+          ctx.kind = v => (known[group].full && !v.reReg && (v.adAt || v.reg) > known[group].full ? 'new' : known[group].sig ? 'in' : '');
           const key = record(row, h, sigOf(group), ctx);
           if (key) results.push(key);
           if (Date.now() - lastRender > (narrow.matches ? 6000 : 2000)) render(); else renderTabs();
@@ -665,7 +687,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     const cell = v => `"${String(v ?? '').replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
     const cols = COLS.filter(([k]) => k !== 'photo');
     const lines = [[...cols.map(x => x[1]), '링크'].map(cell).join(',')];
-    for (const r of shown()) lines.push([...cols.map(([k]) => k === 'diag' ? (r.diag < 0 ? '없음' : DIAG[r.diag]) : k === 'fys' ? r.model : k === 'vent' ? VENT[r.vent] : k === 'simple' ? (r.simple ? '있음' : '없음') : k === 'star' ? (r.starred ? '★' : '') : k === 'chg' ? (recent(r.rec) ? evText(lastEv(r.rec)) : '') : r[k]), `https://fem.encar.com/cars/detail/${r.id}`].map(cell).join(','));
+    for (const r of shown()) lines.push([...cols.map(([k]) => k === 'diag' ? (r.diag < 0 ? '없음' : DIAG[r.diag]) : k === 'np' ? (r.np === Infinity ? '' : r.np) : k === 'pct' ? (r.np === Infinity ? '' : pctText(r)) : k === 'fys' ? r.model : k === 'vent' ? VENT[r.vent] : k === 'simple' ? (r.simple ? '있음' : '없음') : k === 'star' ? (r.starred ? '★' : '') : k === 'chg' ? (recent(r.rec) ? evText(lastEv(r.rec)) : '') : r[k]), `https://fem.encar.com/cars/detail/${r.id}`].map(cell).join(','));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv' }));
     a.download = `encar-${tab}.csv`;
