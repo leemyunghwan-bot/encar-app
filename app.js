@@ -14,7 +14,7 @@ window.__encarPage = true;
   const GAP = 330; // 요청 간격(ms). 더 줄이면 엔카가 일시적으로 차단한다.
   const REST = 300; // 차단 시 쉬는 시간(초)
   const DEFAULTS = {
-    sonata: true, k5: true, gas: true, hev: true, lpg: false,
+    sonata: true, edge: true, k5: true, edgeMax: 2500, gas: true, hev: true, lpg: false,
     priceMin: 500, priceMax: 2000, kmMax: 80000, yearMin: '', yearMax: '',
     fCat: true, fSen: true, lNew: true, lOld: true, sort: 'myC:1',
     d0: true, d1: true, d2: true, dn: true,
@@ -119,10 +119,10 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
 <button id="open">조건 검색</button>
 <div id="panel">
   <details id="cond" open><summary>검색 조건</summary>
-  <fieldset><legend>차종</legend>${chk('sonata', '쏘나타 DN8 (디 엣지 제외)')}${chk('k5', 'K5 3세대')}</fieldset>
+  <fieldset><legend>차종</legend>${chk('sonata', '쏘나타 DN8')}${chk('edge', '쏘나타 디 엣지')}${chk('k5', 'K5 3세대')}</fieldset>
   <fieldset><legend>연료</legend>${chk('gas', '가솔린')}${chk('hev', '하이브리드')}${chk('lpg', 'LPG')}</fieldset>
-  <fieldset><legend>가격·주행·연식</legend>${inp('priceMin', '최소 가격(만원)')}${inp('priceMax', '최대 가격(만원)')}${inp('kmMax', '최대 주행(km)')}${inp('yearMin', '최초등록 연도(부터)')}${inp('yearMax', '최초등록 연도(까지)')}</fieldset>
-  <fieldset><legend>쏘나타 얼굴</legend>${chk('fCat', '메기 (초기형)')}${chk('fSen', '센슈어스')}</fieldset>
+  <fieldset><legend>가격·주행·연식</legend>${inp('priceMin', '최소 가격(만원)')}${inp('priceMax', '최대 가격(만원)')}${inp('edgeMax', '디 엣지 최대 가격')}${inp('kmMax', '최대 주행(km)')}${inp('yearMin', '최초등록 연도(부터)')}${inp('yearMax', '최초등록 연도(까지)')}</fieldset>
+  <fieldset><legend>DN8 얼굴</legend>${chk('fCat', '메기 (초기형)')}${chk('fSen', '센슈어스')}</fieldset>
   <fieldset><legend>K5 로고</legend>${chk('lNew', '신형 (2022년형부터)')}${chk('lOld', '구형 동그라미')}</fieldset>
   <fieldset><legend>엔카진단</legend>${chk('d0', '진단')}${chk('d1', '진단+')}${chk('d2', '진단++')}${chk('dn', '진단 없음')}</fieldset>
   <fieldset><legend>통풍시트</legend>${chk('ventD', '운전석 있음')}${chk('ventP', '동승석 있음')}<div>선택 안 하면 상관없음</div></fieldset>
@@ -138,7 +138,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     <div>접근 키는 이 기기에만 저장됩니다.</div></details>
   <div id="last"></div>
   <div id="status">빈 칸은 제한 없음입니다.</div>
-  <div id="tabs"><button data-t="sonata"></button><button data-t="k5"></button><button data-t="chg"></button><button data-t="star"></button></div>
+  <div id="tabs"><button data-t="sonata"></button><button data-t="edge"></button><button data-t="k5"></button><button data-t="chg"></button><button data-t="star"></button></div>
   <div id="sortbar">정렬 <select id="sort">
     <option value="fys:-1">연식 최신순</option><option value="fys:1">연식 오래된순</option>
     <option value="ym:-1">최초등록 최신순</option><option value="ym:1">최초등록 오래된순</option>
@@ -160,7 +160,8 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
   const VENT = ['없음', '동승석', '운전석', '운전석+동승석'];
   const DIAG = ['진단', '진단+', '진단++'];
 
-  const TABS = { sonata: '쏘나타 DN8', k5: 'K5 3세대', chg: '변동 (최근 7일)', star: '관심 차량' };
+  const GROUPS = ['sonata', 'edge', 'k5'];
+  const TABS = { sonata: '쏘나타 DN8', edge: '디 엣지', k5: 'K5 3세대', chg: '변동 (최근 7일)', star: '관심 차량' };
   const EV = { new: '신규', down: '인하', up: '인상', gone: '사라짐', re: '재등록' };
   const lastEv = rec => rec.ev[rec.ev.length - 1];
   const recent = rec => rec.ev.length > 0 && Date.now() - lastEv(rec).at < RECENT;
@@ -360,7 +361,7 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     const model = x.Model || '', fuel = x.FuelType || '', trim = x.BadgeDetail || '';
     // K5는 2022년형(2021-06-24 출시)부터 새 로고다. 2021년 7~9월에는 두 연식이 섞여 등록돼 등록월로는 나눌 수 없다.
     if (/K5/.test(model)) return /더 뉴/.test(model) || Number(x.FormYear) >= 2022 ? '신형 로고' : '구형 로고';
-    if (!/DN8/.test(model)) return '-';
+    if (!/DN8/.test(model) || /엣지/.test(model)) return '-'; // 디 엣지는 앞모습이 한 가지다.
     if (/전기|LPG/.test(fuel)) return '메기';
     if (!/^2\.0/.test(x.Badge || '')) return '센슈어스';
     if (/모던|플러스|N ?라인|N ?Line/i.test(trim)) return '센슈어스';
@@ -368,13 +369,15 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     return x.Year < 202104 ? '메기' : x.Year > 202104 ? '센슈어스' : '사진 확인';
   }
 
-  function cheapFilter(x, c) {
+  function cheapFilter(x, c, group) {
     const model = x.Model || '';
-    if (!/DN8|K5 (하이브리드 )?3세대/.test(model) || /엣지/.test(model) || x.SellType !== '일반') return false; // 디 엣지는 제외
+    const kind = /K5 (하이브리드 )?3세대/.test(model) ? 'k5' : /엣지/.test(model) ? 'edge' : /DN8/.test(model) ? 'sonata' : '';
+    if (kind !== group || x.SellType !== '일반') return false;
+    const priceMax = num(group === 'edge' ? c.edgeMax : c.priceMax);
     const fuel = x.FuelType || '';
     if (!((c.gas && fuel === '가솔린') || (c.hev && fuel === '가솔린+전기') || (c.lpg && /^LPG/.test(fuel)))) return false;
     if (num(c.priceMin) != null && x.Price < num(c.priceMin)) return false;
-    if (num(c.priceMax) != null && x.Price > num(c.priceMax)) return false;
+    if (priceMax != null && x.Price > priceMax) return false;
     if (num(c.kmMax) != null && x.Mileage > num(c.kmMax)) return false;
     if (num(c.yearMin) != null && Math.floor(x.Year / 100) < num(c.yearMin)) return false;
     if (num(c.yearMax) != null && Math.floor(x.Year / 100) > num(c.yearMax)) return false;
@@ -578,30 +581,42 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
     while (syncing) await sleep(100); // 진행 중인 동기화가 검색 도중 기록을 바꾸지 않게 기다린다.
     await sync(true);
     results = [];
-    if (!c[tab]) tab = c.sonata ? 'sonata' : 'k5';
-    const sigOf = group => JSON.stringify([group, ...Object.keys(DEFAULTS).filter(k => !['sonata', 'k5', 'sort', 'limit', 'lNew', 'lOld', ...(group === 'k5' ? ['fCat', 'fSen'] : [])].includes(k)).map(k => String(c[k])),
-      ...(group === 'k5' ? ['lNew', 'lOld'].filter(k => !c[k]) : [])]); // 로고를 거르지 않으면 이전 버전의 기록과 같은 조건으로 본다.
+    const groups = GROUPS.filter(g => c[g]);
+    if (!c[tab]) tab = groups[0] || 'sonata';
+    // 조건이 같은 검색인지 알아보는 표시. 그 차종에 쓰이지 않는 조건은 뺀다.
+    // sonata와 k5의 표시는 이전 버전과 같게 유지해야 쌓인 변동 기록이 이어진다.
+    const UNUSED = { sonata: ['edgeMax'], k5: ['edgeMax', 'fCat', 'fSen'], edge: ['priceMax', 'fCat', 'fSen'] };
+    const sigOf = group => JSON.stringify([group, ...Object.keys(DEFAULTS).filter(k => ![...GROUPS, 'sort', 'limit', 'lNew', 'lOld', ...UNUSED[group]].includes(k)).map(k => String(c[k])),
+      ...(group === 'k5' ? ['lNew', 'lOld'].filter(k => !c[k]) : [])]);
     const at = Date.now(), raw = new Map();
     render();
     let checked = 0, unknown = 0;
     const t0 = Date.now();
     try {
-      const candidates = async (group, maker, name) => {
-        if (!c[group]) return [];
+      const lists = {};
+      // DN8과 디 엣지는 엔카에서 같은 '쏘나타' 목록이라 한 번만 받고, 가격은 둘 중 높은 쪽까지 받는다.
+      const sonataMax = () => {
+        const v = [c.sonata && num(c.priceMax), c.edge && num(c.edgeMax)].filter(x => x !== false);
+        return v.includes(null) ? '' : Math.max(...v);
+      };
+      const candidates = async group => {
+        const [maker, name] = group === 'k5' ? ['기아', 'K5'] : ['현대', '쏘나타'];
+        if (!lists[name]) {
+          lists[name] = await list(maker, name, name === 'K5' ? c : { ...c, priceMax: sonataMax() });
+          for (const x of lists[name]) raw.set(x.Id, x);
+        }
         const ids = new Set();
-        const listed = await list(maker, name, c);
-        for (const x of listed) raw.set(x.Id, x);
-        const cand = listed.filter(x => cheapFilter(x, c) && !ids.has(x.Id) && ids.add(x.Id)).map(x => ({ x, group }));
+        const cand = lists[name].filter(x => cheapFilter(x, c, group) && !ids.has(x.Id) && ids.add(x.Id)).map(x => ({ x, group }));
         return num(c.limit) ? cand.slice(0, num(c.limit)) : cand;
       };
-      const s = await candidates('sonata', '현대', '쏘나타');
-      const k = await candidates('k5', '기아', 'K5');
-      // 두 차종을 번갈아 확인해 양쪽 탭이 함께 채워지게 한다.
+      const parts = [];
+      for (const g of groups) parts.push(await candidates(g));
+      // 차종을 번갈아 확인해 모든 탭이 함께 채워지게 한다.
       const cand = [];
-      for (let i = 0; i < Math.max(s.length, k.length); i++) { if (s[i]) cand.push(s[i]); if (k[i]) cand.push(k[i]); }
+      for (let i = 0; i < Math.max(0, ...parts.map(x => x.length)); i++) for (const part of parts) if (part[i]) cand.push(part[i]);
       const total = cand.length;
-      const known = Object.fromEntries(['sonata', 'k5'].map(g => [g, { sig: !!watch.sigs[sigOf(g)], full: watch.full[g] }]));
-      const first = !watch.full.sonata && !watch.full.k5;
+      const known = Object.fromEntries(GROUPS.map(g => [g, { sig: !!watch.sigs[sigOf(g)], full: watch.full[g] }]));
+      const first = !GROUPS.some(g => watch.full[g]);
       const ctx = { at, ids: new Set(cand.map(({ x }) => x.Id)), touched: new Set() };
       const t1 = Date.now();
       let fresh = 0;
@@ -628,7 +643,6 @@ input[type=checkbox]{width:22px;height:22px;margin-right:10px}
         status(`확인 중 ${checked} / ${total} · 통과 ${results.length} · 확인 불가 ${unknown}${sec > 0 ? ` · 약 ${Math.floor(sec / 60)}분 ${sec % 60}초 남음` : ''}`);
         if (checked % 50 === 0) { save(CACHE_KEY, cache); saveWatch(); }
       }
-      const groups = ['sonata', 'k5'].filter(g => c[g]);
       if (!stop && !num(c.limit)) {
         await findGone(groups, sigOf, raw, ctx);
         for (const g of groups) { watch.sigs[sigOf(g)] = at; watch.full[g] = at; }
